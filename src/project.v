@@ -1,27 +1,76 @@
 /*
- * Copyright (c) 2024 Your Name
+ * UTEQ Digital Frequency and Period Counter
+ * Tiny Tapeout GF180MCU - TTGF26e
+ *
+ * Authors:
+ * Delia Maria Hurtado Castaneda
+ * Ruben Velazquez Hernandez
+ *
+ * Universidad Tecnologica de Queretaro
  * SPDX-License-Identifier: Apache-2.0
  */
 
 `default_nettype none
 
-module tt_um_example (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+module tt_um_period_counter_uteq (
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    input  wire [7:0] uio_in,
+    output wire [7:0] uio_out,
+    output wire [7:0] uio_oe,
+    input  wire       ena,
+    input  wire       clk,
+    input  wire       rst_n
 );
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+    // Internal signals
+    wire        rising_edge;
+    wire [11:0] period;
+    wire        valid;
+    wire        overflow;
 
-  // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+    // Input synchronizer and rising-edge detector
+    synchronizer u_sync (
+        .clk         (clk),
+        .rst_n       (rst_n),
+        .signal_in   (ui_in[0]),
+        .rising_edge (rising_edge)
+    );
+
+    // 12-bit period measurement
+    period_counter u_counter (
+        .clk         (clk),
+        .rst_n       (rst_n),
+        .rising_edge (rising_edge),
+        .period      (period),
+        .valid       (valid),
+        .overflow    (overflow)
+    );
+
+    // Dedicated outputs: period bits 0 to 7
+    assign uo_out = period[7:0];
+
+    // Bidirectional outputs:
+    // uio[3:0] = period bits 8 to 11
+    // uio[4]   = valid
+    // uio[5]   = overflow
+    // uio[7:6] = unused
+    assign uio_out = {
+        2'b00,
+        overflow,
+        valid,
+        period[11:8]
+    };
+
+    // Enable uio[5:0] as outputs
+    assign uio_oe = 8'b00111111;
+
+    // Unused inputs
+    wire _unused = &{
+        ena,
+        ui_in[7:1],
+        uio_in,
+        1'b0
+    };
 
 endmodule
